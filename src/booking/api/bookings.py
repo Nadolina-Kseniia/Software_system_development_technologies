@@ -2,31 +2,20 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
-from booking.api.dependencies import get_booking_service
-from booking.domain.errors import (
-    BookingTooLong,
-    InvalidPeriod,
-    OutsideWorkingHours,
-    SeatAlreadyBooked,
-)
+from booking.domain.errors import InvalidPeriod, SeatAlreadyBooked
 from booking.domain.models import BookingRequest, SeatId, TimeRange, UserId
 from booking.services.booking_service import BookingService
+from booking.services.factory import get_booking_service
 
-router = APIRouter(tags=["bookings"])
-
-_STATUS_BY_ERROR = {
-    InvalidPeriod: 422,
-    OutsideWorkingHours: 422,
-    BookingTooLong: 422,
-    SeatAlreadyBooked: 409,
-}
+# Префикс задается здесь
+router = APIRouter(prefix="/bookings", tags=["bookings"])
 
 
 class CreateBookingRequest(BaseModel):
-    seat_id: str = Field(min_length=1, max_length=64)
-    user_id: str = Field(min_length=1, max_length=64)
+    seat_id: str
+    user_id: str
     starts_at: datetime
     ends_at: datetime
 
@@ -39,7 +28,14 @@ class BookingResponse(BaseModel):
     ends_at: datetime
 
 
-@router.post("/bookings", status_code=201, response_model=BookingResponse)
+_STATUS_BY_ERROR = {
+    SeatAlreadyBooked: 409,
+    InvalidPeriod: 422,
+}
+
+
+# В декораторе указываем пустую строку, так как префикс уже есть
+@router.post("", status_code=201, response_model=BookingResponse)
 async def create_booking(
     payload: CreateBookingRequest,
     service: Annotated[BookingService, Depends(get_booking_service)],
@@ -50,9 +46,11 @@ async def create_booking(
             user_id=UserId(payload.user_id),
             period=TimeRange(payload.starts_at, payload.ends_at),
         )
-        booking = service.create(request)
+        booking = await service.create(request)
     except tuple(_STATUS_BY_ERROR) as error:
-        raise HTTPException(status_code=_STATUS_BY_ERROR[type(error)], detail=str(error)) from error
+        raise HTTPException(
+            status_code=_STATUS_BY_ERROR[type(error)], detail=str(error)
+        ) from error
 
     return BookingResponse(
         id=booking.id,
