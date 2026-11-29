@@ -114,8 +114,16 @@ async def test_booking_on_a_missing_seat_is_rejected(seeded) -> None:
         (12, 2, 0),
         (13, 1, 0),
     ],
-    ids=["same", "inside", "overlaps-start", "overlaps-end", "covers",
-         "touches-before", "touches-after", "apart"],
+    ids=[
+        "same",
+        "inside",
+        "overlaps-start",
+        "overlaps-end",
+        "covers",
+        "touches-before",
+        "touches-after",
+        "apart",
+    ],
 )
 async def test_overlap_boundaries(seeded, start_hour: int, hours: int, conflicts: int) -> None:
     repository = PostgresBookingRepository(seeded)
