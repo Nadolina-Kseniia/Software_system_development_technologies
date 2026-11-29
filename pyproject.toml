@@ -11,7 +11,10 @@ dependencies = [
     "alembic>=1.20.1",
     "asyncpg>=0.32.0",
     "fastapi[standard]>=0.128.8",
+    "psycopg2-binary>=2.9.13",
+    "psycopg[binary]>=3.3.9",
     "pydantic-settings>=2.11.0",
+    "sqlalchemy[asyncio]>=2.1.9",
     "structlog>=25.5.0",
 ]
 
