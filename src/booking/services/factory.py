@@ -1,20 +1,32 @@
-from booking.adapters.in_memory_repository import InMemoryBookingRepository
+from collections.abc import AsyncIterator
+from typing import Annotated
+
+from fastapi import Depends, Request
+
+from booking.adapters.db import UnitOfWork
 from booking.adapters.logging_notifier import LoggingNotifier
+from booking.adapters.postgres_booking_repository import PostgresBookingRepository
 from booking.adapters.system_clock import SystemClock, UuidIdGenerator
 from booking.services.booking_service import BookingService
 from booking.services.policies import policy_for
 
-# Создаем единый репозиторий на все приложение.
-# Иначе FastAPI будет создавать новый пустой репозиторий на каждый запрос.
-_repository = InMemoryBookingRepository()
+
+async def get_unit_of_work(request: Request) -> UnitOfWork:
+    return UnitOfWork(request.app.state.pool)
 
 
-def get_booking_service() -> BookingService:
-    """Собирает сервис для API. Пока использует InMemory-репозиторий."""
-    return BookingService(
-        repository=_repository,
-        clock=SystemClock(),
-        ids=UuidIdGenerator(),
-        notifier=LoggingNotifier(),
-        policy_for=policy_for,
-    )
+async def get_booking_service(
+    uow: Annotated[UnitOfWork, Depends(get_unit_of_work)],
+) -> AsyncIterator[BookingService]:
+    """Собирает сервис с настоящим PostgreSQL репозиторием.
+
+    Транзакция открывается здесь, вокруг всего сценария.
+    """
+    async with uow.begin() as connection:
+        yield BookingService(
+            repository=PostgresBookingRepository(connection),
+            clock=SystemClock(),
+            ids=UuidIdGenerator(),
+            notifier=LoggingNotifier(),
+            policy_for=policy_for,
+        )
