@@ -92,16 +92,32 @@ jobs:
       - name: Type check
         run: uv run mypy src/
 
-      - name: Tests
-        run: uv run pytest --cov=src/booking --cov-report=term-missing --cov-fail-under=70
+      - name: Tests (Unit and API)
+        run: uv run pytest --ignore=tests/integration --cov=src/booking --cov-report=term-missing --cov-fail-under=70
+
+      - name: Migrations apply, roll back and apply again
+        run: uv run pytest tests/integration/test_migrations.py -q
+
+      - name: Integration tests against a real PostgreSQL
+        run: uv run pytest tests/integration/test_postgres_booking_repository.py -q
+        env:
+          TESTCONTAINERS_RYUK_DISABLED: "true"
 
       - name: Domain layer stays independent
         run: |
-          if grep -rn "fastapi\|asyncpg\|httpx" src/booking/domain src/booking/services; then
+          if grep -rn "fastapi\|asyncpg\|httpx\|sqlalchemy" src/booking/domain src/booking/services; then
             echo "Ошибка: Предметная логика зависит от каркаса или драйверов!"
             exit 1
           fi
           echo "Слои изолированы друг от друга."
+
+      - name: No string concatenation in SQL
+        run: |
+          if grep -rnE '(f"""|f".*SELECT)' src/booking/adapters/; then
+            echo "Ошибка: Данные передаются в SQL только через параметры!"
+            exit 1
+          fi
+          echo "Склейки строк в SQL нет."
 
   image:
     name: Docker image builds
