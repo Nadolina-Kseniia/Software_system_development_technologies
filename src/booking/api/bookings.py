@@ -4,10 +4,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from booking.api.dependencies import get_booking_service
 from booking.domain.errors import InvalidPeriod, SeatAlreadyBooked
 from booking.domain.models import BookingRequest, SeatId, TimeRange, UserId
 from booking.services.booking_service import BookingService
-from booking.api.dependencies import get_booking_service
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
 

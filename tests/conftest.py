@@ -12,15 +12,15 @@ from testcontainers.postgres import PostgresContainer
 from booking.adapters.in_memory_repository import InMemoryBookingRepository
 from booking.adapters.logging_notifier import LoggingNotifier
 from booking.adapters.system_clock import SystemClock, UuidIdGenerator
+from booking.api.dependencies import get_booking_service
 from booking.app import create_app
 from booking.config import Settings
 from booking.services.booking_service import BookingService
-from booking.api.dependencies import get_booking_service
 from booking.services.policies import policy_for
 
 TEST_DATABASE_URL = "postgresql://test:test@localhost:5432/test"
 
-# Корень проекта (для абсолютных путей к seeds)
+# Project root (for absolute paths to seeds)
 ROOT = Path(__file__).resolve().parent.parent
 
 _test_repository = InMemoryBookingRepository()
@@ -51,6 +51,7 @@ def client(settings: Settings) -> Iterator[TestClient]:
 
     app.dependency_overrides[get_booking_service] = override_get_booking_service
 
+    # Do not use 'with' to avoid running lifespan (it tries to connect to DB)
     test_client = TestClient(app)
     yield test_client
 
