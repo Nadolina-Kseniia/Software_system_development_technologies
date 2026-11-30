@@ -47,9 +47,7 @@ async def create_booking(
         )
         booking = await service.create(request)
     except tuple(_STATUS_BY_ERROR) as error:
-        raise HTTPException(
-            status_code=_STATUS_BY_ERROR[type(error)], detail=str(error)
-        ) from error
+        raise HTTPException(status_code=_STATUS_BY_ERROR[type(error)], detail=str(error)) from error
 
     return BookingResponse(
         id=booking.id,
