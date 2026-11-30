@@ -34,19 +34,23 @@ def service():
     )
 
 
-def test_booking_gets_a_generated_id(service) -> None:
+# ВНИМАНИЕ: Добавлен async def
+async def test_booking_gets_a_generated_id(service) -> None:
     svc, _ = service
-    assert svc.create(_request()).id == "b-1"
+    # ВНИМАНИЕ: Добавлен await
+    booking = await svc.create(_request())
+    assert booking.id == "b-1"
 
 
-def test_second_booking_on_the_same_seat_is_rejected(service) -> None:
+async def test_second_booking_on_the_same_seat_is_rejected(service) -> None:
     svc, _ = service
-    svc.create(_request(hour=9, hours=3))
+    await svc.create(_request(hour=9, hours=3))
+
     with pytest.raises(SeatAlreadyBooked):
-        svc.create(_request(hour=10, hours=1))
+        await svc.create(_request(hour=10, hours=1))
 
 
-def test_user_is_notified(service) -> None:
+async def test_user_is_notified(service) -> None:
     svc, notifier = service
-    booking = svc.create(_request())
+    booking = await svc.create(_request())
     assert notifier.notified == [(booking.user_id, booking.id)]

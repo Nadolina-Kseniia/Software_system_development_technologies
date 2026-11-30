@@ -8,8 +8,13 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
     "fastapi[standard]>=0.128.8",
+    "psycopg2-binary>=2.9.13",
+    "psycopg[binary]>=3.3.9",
     "pydantic-settings>=2.11.0",
+    "sqlalchemy[asyncio]>=2.1.9",
     "structlog>=25.5.0",
 ]
 
@@ -26,13 +31,18 @@ dev = [
     "mypy>=1.19.1",
     "pytest>=8.4.2",
     "pytest-cov>=7.1.0",
+    "pytest-asyncio>=0.24.0",
     "ruff>=0.17.3",
+    "testcontainers[postgresql]>=4.15.0",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q --strict-markers"
 pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
 
 [tool.ruff]
 line-length = 100
@@ -47,3 +57,7 @@ python_version = "3.13"
 disallow_untyped_defs = true
 warn_unused_ignores = true
 warn_return_any = true
+
+[[tool.mypy.overrides]]
+module = "asyncpg.*"
+ignore_missing_imports = true

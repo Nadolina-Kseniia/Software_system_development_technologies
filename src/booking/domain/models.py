@@ -15,6 +15,14 @@ class SeatKind(StrEnum):
     MEETING_ROOM = "meeting_room"
 
 
+class BookingStatus(StrEnum):
+    ACTIVE = "active"
+    CANCELLED = "cancelled"
+    WITHDRAWN = "withdrawn"
+    COMPLETED = "completed"
+    NO_SHOW = "no_show"
+
+
 def seat_kind_of(seat_id: SeatId) -> SeatKind:
     return SeatKind.MEETING_ROOM if seat_id.startswith("room") else SeatKind.DESK
 
@@ -51,6 +59,8 @@ class Booking:
     seat_id: SeatId
     user_id: UserId
     period: TimeRange
+    # ADDED: status field with default value
+    status: BookingStatus = BookingStatus.ACTIVE
 
     def conflicts_with(self, other: "Booking") -> bool:
         return self.seat_id == other.seat_id and self.period.overlaps(other.period)

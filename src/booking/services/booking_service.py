@@ -28,7 +28,7 @@ class BookingService:
         self._notifier = notifier
         self._policy_for = policy_for
 
-    def create(self, request: BookingRequest) -> Booking:
+    async def create(self, request: BookingRequest) -> Booking:
         policy = self._policy_for(seat_kind_of(request.seat_id))
         now = self._clock.now()
 
@@ -38,7 +38,7 @@ class BookingService:
         rules.require_not_in_past(request, now)
         rules.require_advance_notice(request, now, policy.min_advance)
 
-        conflicts = self._repository.find_overlapping(request.seat_id, request.period)
+        conflicts = await self._repository.find_overlapping(request.seat_id, request.period)
         if conflicts:
             raise SeatAlreadyBooked(f"seat {request.seat_id} is taken")
 
@@ -48,7 +48,7 @@ class BookingService:
             user_id=request.user_id,
             period=request.period,
         )
-        self._repository.add(booking)
+        await self._repository.add(booking)
         self._notifier.booking_created(booking.user_id, booking.id)
 
         structlog.get_logger().info("booking_created", booking_id=booking.id)

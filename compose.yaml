@@ -9,6 +9,7 @@ services:
     ports:
       - "8080:8080"
     environment:
+      # Внутри Docker сеть работает по имени службы 'db' и порту 5432
       DATABASE_URL: postgresql://booking:booking@db:5432/booking
       LOG_LEVEL: ${LOG_LEVEL:-info}
       ENVIRONMENT: ${ENVIRONMENT:-development}
@@ -22,6 +23,10 @@ services:
       POSTGRES_USER: booking
       POSTGRES_PASSWORD: booking
       POSTGRES_DB: booking
+    ports:
+      # Пробрасываем порт 5432 из Docker наружу на порт 5433 вашего Windows.
+      # Это нужно, чтобы Alembic и тесты с вашего компьютера могли подключаться.
+      - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
