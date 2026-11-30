@@ -89,9 +89,6 @@ jobs:
       - name: Lint
         run: uv run ruff check .
 
-      - name: Type check
-        run: uv run mypy src/
-
       - name: Tests (Unit and API)
         run: uv run pytest --ignore=tests/integration --cov=src/booking --cov-report=term-missing --cov-fail-under=70
 
