@@ -15,7 +15,7 @@ from booking.adapters.system_clock import SystemClock, UuidIdGenerator
 from booking.app import create_app
 from booking.config import Settings
 from booking.services.booking_service import BookingService
-from booking.services.factory import get_booking_service
+from booking.api.dependencies import get_booking_service
 from booking.services.policies import policy_for
 
 TEST_DATABASE_URL = "postgresql://test:test@localhost:5432/test"
