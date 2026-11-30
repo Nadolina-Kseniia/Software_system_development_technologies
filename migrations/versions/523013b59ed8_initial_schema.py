@@ -42,7 +42,9 @@ def upgrade() -> None:
             is_active   boolean     NOT NULL DEFAULT true,
             created_at  timestamptz NOT NULL DEFAULT now(),
             CONSTRAINT seats_code_unique        UNIQUE (code),
-            CONSTRAINT seats_kind_allowed       CHECK (kind IN ('desk', 'meeting_room', 'phone_booth')),
+            CONSTRAINT seats_kind_allowed       CHECK (
+                kind IN ('desk', 'meeting_room', 'phone_booth')
+            ),
             CONSTRAINT seats_capacity_positive  CHECK (capacity > 0),
             CONSTRAINT seats_hours_ordered      CHECK (opens_at < closes_at),
             CONSTRAINT seats_duration_positive  CHECK (max_minutes > 0)
@@ -81,8 +83,6 @@ def upgrade() -> None:
 
     # Half-open '[)': touching is not overlapping (AC-04.3, TimeRange.overlaps).
     # Partial WHERE status = 'active': cancelled bookings do not block new ones.
-    # The DB sees all rows and guards against the race of two concurrent
-    # requests that in-code check cannot stop.
     op.execute("""
         ALTER TABLE bookings ADD CONSTRAINT bookings_no_overlap
             EXCLUDE USING gist (

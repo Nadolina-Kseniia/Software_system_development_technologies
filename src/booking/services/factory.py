@@ -18,9 +18,9 @@ async def get_unit_of_work(request: Request) -> UnitOfWork:
 async def get_booking_service(
     uow: Annotated[UnitOfWork, Depends(get_unit_of_work)],
 ) -> AsyncIterator[BookingService]:
-    """Собирает сервис с настоящим PostgreSQL репозиторием.
+    """Build the service with the real PostgreSQL repository.
 
-    Транзакция открывается здесь, вокруг всего сценария.
+    The transaction is opened here, around the whole scenario.
     """
     async with uow.begin() as connection:
         yield BookingService(

@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from booking.config import get_settings
 
-# Исправление для Windows (ProactorEventLoop)
+# Fix for Windows (ProactorEventLoop)
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
@@ -18,8 +18,8 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Если URL еще не задан (например, при запуске тестов), берем из настроек.
-# Если задан (в тестах мы передаем URL контейнера), используем его.
+# If URL is not set yet (e.g., during tests), get it from settings.
+# If set (in tests we pass container URL), use it.
 if not config.get_main_option("sqlalchemy.url"):
     config.set_main_option("sqlalchemy.url", str(get_settings().database_url))
 

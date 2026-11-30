@@ -31,6 +31,5 @@ class UnitOfWork:
 
     @asynccontextmanager
     async def begin(self) -> AsyncIterator[asyncpg.Connection]:
-        async with self._pool.acquire() as connection:
-            async with connection.transaction():
-                yield connection
+        async with self._pool.acquire() as connection, connection.transaction():
+            yield connection

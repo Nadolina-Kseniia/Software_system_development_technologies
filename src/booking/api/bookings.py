@@ -9,7 +9,6 @@ from booking.domain.models import BookingRequest, SeatId, TimeRange, UserId
 from booking.services.booking_service import BookingService
 from booking.services.factory import get_booking_service
 
-# Префикс задается здесь
 router = APIRouter(prefix="/bookings", tags=["bookings"])
 
 
@@ -34,7 +33,7 @@ _STATUS_BY_ERROR = {
 }
 
 
-# В декораторе указываем пустую строку, так как префикс уже есть
+# Use empty string in decorator because prefix is already set
 @router.post("", status_code=201, response_model=BookingResponse)
 async def create_booking(
     payload: CreateBookingRequest,
@@ -48,7 +47,9 @@ async def create_booking(
         )
         booking = await service.create(request)
     except tuple(_STATUS_BY_ERROR) as error:
-        raise HTTPException(status_code=_STATUS_BY_ERROR[type(error)], detail=str(error)) from error
+        raise HTTPException(
+            status_code=_STATUS_BY_ERROR[type(error)], detail=str(error)
+        ) from error
 
     return BookingResponse(
         id=booking.id,

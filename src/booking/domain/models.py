@@ -15,7 +15,6 @@ class SeatKind(StrEnum):
     MEETING_ROOM = "meeting_room"
 
 
-# ДОБАВЛЕНО: Статусы бронирования
 class BookingStatus(StrEnum):
     ACTIVE = "active"
     CANCELLED = "cancelled"
@@ -60,7 +59,7 @@ class Booking:
     seat_id: SeatId
     user_id: UserId
     period: TimeRange
-    # ДОБАВЛЕНО: поле статуса со значением по умолчанию
+    # ADDED: status field with default value
     status: BookingStatus = BookingStatus.ACTIVE
 
     def conflicts_with(self, other: "Booking") -> bool:
