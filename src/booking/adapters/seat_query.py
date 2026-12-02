@@ -1,4 +1,4 @@
-"""Service for querying seats."""
+"""Adapter for querying seats."""
 
 import asyncpg
 

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from booking.api.dependencies import get_db_connection
-from booking.services.seat_query import SeatQueryService
+from booking.adapters.seat_query import SeatQueryService
 
 router = APIRouter(prefix="/seats", tags=["seats"])
 
