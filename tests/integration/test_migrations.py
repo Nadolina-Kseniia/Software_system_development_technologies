@@ -6,7 +6,6 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 
-# Корень проекта: tests/integration/test_migrations.py -> tests/integration -> tests -> корень
 ROOT = Path(__file__).resolve().parent.parent.parent
 
 
@@ -27,4 +26,7 @@ def test_every_migration_has_a_downgrade() -> None:
         text = path.read_text()
         body = re.search(r"def downgrade\(\) -> None:(.*?)(?=\ndef |\Z)", text, re.S)
         assert body, f"{path.name}: нет функции downgrade"
-        assert "pass" not in body.group(1), f"{path.name}: downgrade пустой"
+        # Check for standalone 'pass' statement, not just the letters 'pass' in a word
+        assert not re.search(r"^\s*pass\s*$", body.group(1), re.MULTILINE), (
+            f"{path.name}: downgrade пустой"
+        )

@@ -102,7 +102,7 @@ jobs:
 
       - name: Domain layer stays independent
         run: |
-          if grep -rn "fastapi\|asyncpg\|httpx\|sqlalchemy" src/booking/domain src/booking/services; then
+          if grep -rnI "fastapi\|asyncpg\|httpx\|sqlalchemy" src/booking/domain src/booking/services; then
             echo "Ошибка: Предметная логика зависит от каркаса или драйверов!"
             exit 1
           fi
