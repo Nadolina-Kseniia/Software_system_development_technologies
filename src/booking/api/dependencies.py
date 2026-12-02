@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 from typing import Annotated
 
+import asyncpg
 from fastapi import Depends, Request
 
 from booking.adapters.db import UnitOfWork
@@ -18,10 +19,6 @@ async def get_unit_of_work(request: Request) -> UnitOfWork:
 async def get_booking_service(
     uow: Annotated[UnitOfWork, Depends(get_unit_of_work)],
 ) -> AsyncIterator[BookingService]:
-    """Build the service with the real PostgreSQL repository.
-
-    The transaction is opened here, around the whole scenario.
-    """
     async with uow.begin() as connection:
         yield BookingService(
             repository=PostgresBookingRepository(connection),
@@ -30,3 +27,8 @@ async def get_booking_service(
             notifier=LoggingNotifier(),
             policy_for=policy_for,
         )
+
+
+async def get_db_connection(request: Request) -> AsyncIterator[asyncpg.Connection]:
+    async with request.app.state.pool.acquire() as connection:
+        yield connection

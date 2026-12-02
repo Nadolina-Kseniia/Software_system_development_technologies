@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import asyncpg
 import pytest
@@ -12,7 +13,8 @@ from testcontainers.postgres import PostgresContainer
 from booking.adapters.in_memory_repository import InMemoryBookingRepository
 from booking.adapters.logging_notifier import LoggingNotifier
 from booking.adapters.system_clock import SystemClock, UuidIdGenerator
-from booking.api.dependencies import get_booking_service
+from booking.api.dependencies import get_booking_service, get_db_connection
+from booking.api.security import CurrentUser, get_current_user
 from booking.app import create_app
 from booking.config import Settings
 from booking.services.booking_service import BookingService
@@ -20,7 +22,6 @@ from booking.services.policies import policy_for
 
 TEST_DATABASE_URL = "postgresql://test:test@localhost:5432/test"
 
-# Project root (for absolute paths to seeds)
 ROOT = Path(__file__).resolve().parent.parent
 
 _test_repository = InMemoryBookingRepository()
@@ -49,9 +50,16 @@ def client(settings: Settings) -> Iterator[TestClient]:
             policy_for=policy_for,
         )
 
-    app.dependency_overrides[get_booking_service] = override_get_booking_service
+    def override_get_current_user() -> CurrentUser:
+        return CurrentUser(user_id="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1", role="visitor")
 
-    # Do not use 'with' to avoid running lifespan (it tries to connect to DB)
+    async def override_get_db_connection() -> AsyncIterator[AsyncMock]:
+        yield AsyncMock()
+
+    app.dependency_overrides[get_booking_service] = override_get_booking_service
+    app.dependency_overrides[get_current_user] = override_get_current_user
+    app.dependency_overrides[get_db_connection] = override_get_db_connection
+
     test_client = TestClient(app)
     yield test_client
 

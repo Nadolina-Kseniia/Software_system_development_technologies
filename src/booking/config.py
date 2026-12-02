@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, PostgresDsn
+from pydantic import Field, PostgresDsn, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["debug", "info", "warning", "error"]
@@ -11,6 +11,8 @@ Environment = Literal["development", "test", "production"]
 
 
 class Settings(BaseSettings):
+    """Runtime configuration."""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -25,7 +27,12 @@ class Settings(BaseSettings):
 
     database_url: PostgresDsn
 
+    # ADDED FOR AUTHENTICATION
+    jwt_secret: SecretStr = SecretStr("dev-only-secret-change-me")
+    jwt_ttl_minutes: int = 60
+
 
 @lru_cache
 def get_settings() -> Settings:
+    """Return the process-wide settings, built once."""
     return Settings()  # type: ignore[call-arg]
