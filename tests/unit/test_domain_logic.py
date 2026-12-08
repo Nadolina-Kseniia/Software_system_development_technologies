@@ -77,7 +77,7 @@ def test_booking_default_status() -> None:
         id=BookingId("1"),
         seat_id=SeatId("1"),
         user_id=UserId("1"),
-        period=TimeRange(NOW, NOW + timedelta(hours=1))
+        period=TimeRange(NOW, NOW + timedelta(hours=1)),
     )
     assert b.status == BookingStatus.ACTIVE
 
@@ -147,9 +147,11 @@ def test_booking_eq_all_fields() -> None:
     b3 = Booking(BookingId("1"), SeatId("2"), UserId("1"), tr, BookingStatus.ACTIVE)
     b4 = Booking(BookingId("1"), SeatId("1"), UserId("2"), tr, BookingStatus.ACTIVE)
     b5 = Booking(
-        BookingId("1"), SeatId("1"), UserId("1"),
+        BookingId("1"),
+        SeatId("1"),
+        UserId("1"),
         TimeRange(NOW + timedelta(hours=2), NOW + timedelta(hours=3)),
-        BookingStatus.ACTIVE
+        BookingStatus.ACTIVE,
     )
     b6 = Booking(BookingId("1"), SeatId("1"), UserId("1"), tr, BookingStatus.CANCELLED)
     assert b1 != b2
@@ -165,8 +167,7 @@ def test_booking_request_eq_all_fields() -> None:
     r2 = BookingRequest(SeatId("2"), UserId("1"), tr)
     r3 = BookingRequest(SeatId("1"), UserId("2"), tr)
     r4 = BookingRequest(
-        SeatId("1"), UserId("1"),
-        TimeRange(NOW + timedelta(hours=2), NOW + timedelta(hours=3))
+        SeatId("1"), UserId("1"), TimeRange(NOW + timedelta(hours=2), NOW + timedelta(hours=3))
     )
     assert r1 != r2
     assert r1 != r3
@@ -216,9 +217,9 @@ def test_time_range_overlaps_exact() -> None:
     assert base.overlaps(TimeRange(NOW, NOW + timedelta(hours=2))) is True
     assert base.overlaps(TimeRange(NOW + timedelta(hours=1), NOW + timedelta(hours=2))) is True
     assert base.overlaps(TimeRange(NOW - timedelta(hours=1), NOW + MICRO)) is True
-    assert base.overlaps(
-        TimeRange(NOW + timedelta(hours=2) - MICRO, NOW + timedelta(hours=3))
-    ) is True
+    assert (
+        base.overlaps(TimeRange(NOW + timedelta(hours=2) - MICRO, NOW + timedelta(hours=3))) is True
+    )
 
     assert base.overlaps(TimeRange(NOW - timedelta(hours=1), NOW)) is False
     assert base.overlaps(TimeRange(NOW + timedelta(hours=2), NOW + timedelta(hours=3))) is False
@@ -236,20 +237,23 @@ def test_booking_conflicts_exact() -> None:
         status=BookingStatus.ACTIVE,
     )
     b_diff_seat = Booking(
-        BookingId("2"), SeatId("desk-2"), UserId("2"),
-        TimeRange(NOW, NOW + timedelta(hours=2))
+        BookingId("2"), SeatId("desk-2"), UserId("2"), TimeRange(NOW, NOW + timedelta(hours=2))
     )
     assert b1.conflicts_with(b_diff_seat) is False
 
     b_no_overlap = Booking(
-        BookingId("3"), SeatId("desk-1"), UserId("2"),
-        TimeRange(NOW + timedelta(hours=2), NOW + timedelta(hours=3))
+        BookingId("3"),
+        SeatId("desk-1"),
+        UserId("2"),
+        TimeRange(NOW + timedelta(hours=2), NOW + timedelta(hours=3)),
     )
     assert b1.conflicts_with(b_no_overlap) is False
 
     b_overlap = Booking(
-        BookingId("4"), SeatId("desk-1"), UserId("2"),
-        TimeRange(NOW + timedelta(hours=1), NOW + timedelta(hours=3))
+        BookingId("4"),
+        SeatId("desk-1"),
+        UserId("2"),
+        TimeRange(NOW + timedelta(hours=1), NOW + timedelta(hours=3)),
     )
     assert b1.conflicts_with(b_overlap) is True
 
@@ -288,8 +292,7 @@ def test_require_valid_period_mutant_killer() -> None:
     rules.require_valid_period(exact_req)
 
     below_req = BookingRequest(
-        SeatId("1"), UserId("1"),
-        TimeRange(NOW, NOW + timedelta(minutes=30) - MICRO)
+        SeatId("1"), UserId("1"), TimeRange(NOW, NOW + timedelta(minutes=30) - MICRO)
     )
     with pytest.raises(InvalidPeriod):
         rules.require_valid_period(below_req)
@@ -328,9 +331,7 @@ def test_require_within_working_hours_exact(req: BookingRequest, policy) -> None
 
 
 def test_require_duration_at_most_exact(req: BookingRequest, policy) -> None:
-    ok_req = BookingRequest(
-        req.seat_id, req.user_id, TimeRange(NOW, NOW + policy.max_duration)
-    )
+    ok_req = BookingRequest(req.seat_id, req.user_id, TimeRange(NOW, NOW + policy.max_duration))
     rules.require_duration_at_most(ok_req, policy.max_duration)
 
     bad_req = BookingRequest(
@@ -342,9 +343,7 @@ def test_require_duration_at_most_exact(req: BookingRequest, policy) -> None:
 
 
 def test_require_not_in_past_exact(req: BookingRequest) -> None:
-    ok_req = BookingRequest(
-        req.seat_id, req.user_id, TimeRange(NOW, NOW + timedelta(hours=1))
-    )
+    ok_req = BookingRequest(req.seat_id, req.user_id, TimeRange(NOW, NOW + timedelta(hours=1)))
     rules.require_not_in_past(ok_req, NOW)
 
     bad_req = BookingRequest(
