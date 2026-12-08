@@ -21,10 +21,7 @@ from booking.services.booking_service import BookingService
 from booking.services.policies import policy_for
 
 TEST_DATABASE_URL = "postgresql://test:test@localhost:5432/test"
-
 ROOT = Path(__file__).resolve().parent.parent
-
-_test_repository = InMemoryBookingRepository()
 
 
 @pytest.fixture
@@ -41,9 +38,12 @@ def settings() -> Settings:
 def client(settings: Settings) -> Iterator[TestClient]:
     app = create_app(settings=settings)
 
+    # Создаем НОВЫЙ репозиторий для КАЖДОГО теста (изоляция)
+    test_repository = InMemoryBookingRepository()
+
     def override_get_booking_service() -> BookingService:
         return BookingService(
-            repository=_test_repository,
+            repository=test_repository,
             clock=SystemClock(),
             ids=UuidIdGenerator(),
             notifier=LoggingNotifier(),

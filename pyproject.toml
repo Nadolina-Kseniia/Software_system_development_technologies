@@ -37,6 +37,10 @@ dev = [
     "pytest-asyncio>=0.24.0",
     "ruff>=0.17.3",
     "testcontainers[postgresql]>=4.15.0",
+    "pytest-randomly>=5.1.0",
+    "pytest-repeat>=0.9.4",
+    "mutmut>=2.4,<3",
+    "pip-audit>=2.10.1",
 ]
 
 [tool.pytest.ini_options]
@@ -64,3 +68,8 @@ warn_return_any = true
 [[tool.mypy.overrides]]
 module = "asyncpg.*"
 ignore_missing_imports = true
+
+[tool.mutmut]
+paths_to_mutate = "src/booking/domain/"
+runner = "uv run pytest -x -q tests/unit/"
+dict_synonyms = "docstrings"
