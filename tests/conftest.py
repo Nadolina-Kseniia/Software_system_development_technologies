@@ -11,17 +11,22 @@ from fastapi.testclient import TestClient
 from testcontainers.postgres import PostgresContainer
 
 from booking.adapters.in_memory_repository import InMemoryBookingRepository
-from booking.adapters.logging_notifier import LoggingNotifier
 from booking.adapters.system_clock import SystemClock, UuidIdGenerator
-from booking.api.dependencies import get_booking_service, get_db_connection
+from booking.api.dependencies import get_booking_service, get_db_connection, get_event_bus
 from booking.api.security import CurrentUser, get_current_user
 from booking.app import create_app
 from booking.config import Settings
+from booking.domain.events import BookingCreated
 from booking.services.booking_service import BookingService
 from booking.services.policies import policy_for
 
 TEST_DATABASE_URL = "postgresql://test:test@localhost:5432/test"
 ROOT = Path(__file__).resolve().parent.parent
+
+
+class FakeEventBus:
+    async def publish_booking_created(self, event: BookingCreated) -> None:
+        pass
 
 
 @pytest.fixture
@@ -37,8 +42,6 @@ def settings() -> Settings:
 @pytest.fixture
 def client(settings: Settings) -> Iterator[TestClient]:
     app = create_app(settings=settings)
-
-    # Создаем НОВЫЙ репозиторий для КАЖДОГО теста (изоляция)
     test_repository = InMemoryBookingRepository()
 
     def override_get_booking_service() -> BookingService:
@@ -46,7 +49,7 @@ def client(settings: Settings) -> Iterator[TestClient]:
             repository=test_repository,
             clock=SystemClock(),
             ids=UuidIdGenerator(),
-            notifier=LoggingNotifier(),
+            event_bus=FakeEventBus(),  # ИСПРАВЛЕНО: event_bus вместо notifier
             policy_for=policy_for,
         )
 
@@ -56,9 +59,13 @@ def client(settings: Settings) -> Iterator[TestClient]:
     async def override_get_db_connection() -> AsyncIterator[AsyncMock]:
         yield AsyncMock()
 
+    async def override_get_event_bus() -> FakeEventBus:
+        return FakeEventBus()
+
     app.dependency_overrides[get_booking_service] = override_get_booking_service
     app.dependency_overrides[get_current_user] = override_get_current_user
     app.dependency_overrides[get_db_connection] = override_get_db_connection
+    app.dependency_overrides[get_event_bus] = override_get_event_bus
 
     test_client = TestClient(app)
     yield test_client

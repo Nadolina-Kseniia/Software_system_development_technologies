@@ -76,3 +76,13 @@ ignore_missing_imports = true
 paths_to_mutate = "src/booking/domain/"
 runner = "uv run pytest -x -q tests/unit/"
 dict_synonyms = "docstrings"
+
+[tool.coverage.run]
+branch = true
+source = ["src/booking"]
+omit = [
+    "src/booking/workers/*",
+    "src/booking/adapters/rabbitmq_publisher.py",
+    "src/booking/adapters/valkey_cache.py",
+    "src/booking/adapters/valkey_processed_events.py",
+]
