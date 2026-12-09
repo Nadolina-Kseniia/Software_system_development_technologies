@@ -1,6 +1,8 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import aio_pika
+import redis.asyncio as redis
 import structlog
 from fastapi import FastAPI, HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -21,13 +23,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.settings = settings
+        # БД
         app.state.pool = await create_pool(settings)
-        structlog.get_logger().info("database_pool_created", max_size=10)
+        # RabbitMQ
+        app.state.rabbitmq_connection = await aio_pika.connect_robust(settings.rabbitmq_url)
+        # Valkey Cache
+        app.state.redis = redis.from_url(settings.valkey_url, decode_responses=True)
+
+        structlog.get_logger().info("infrastructure_connected")
         try:
             yield
         finally:
             await app.state.pool.close()
-            structlog.get_logger().info("database_pool_closed")
+            await app.state.rabbitmq_connection.close()
+            await app.state.redis.aclose()
+            structlog.get_logger().info("infrastructure_closed")
 
     app = FastAPI(title="Booking API", version=settings.app_version, lifespan=lifespan)
     app.add_middleware(BaseHTTPMiddleware, dispatch=request_context)

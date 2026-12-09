@@ -1,12 +1,14 @@
+import uuid
 from collections.abc import Callable
 
 import structlog
 
 from booking.domain import rules
 from booking.domain.errors import SeatAlreadyBooked
+from booking.domain.events import BookingCreated
 from booking.domain.models import Booking, BookingRequest, SeatKind, seat_kind_of
 from booking.ports.clock import Clock, IdGenerator
-from booking.ports.notifier import Notifier
+from booking.ports.event_bus import EventBus
 from booking.ports.repository import BookingRepository
 from booking.services.policies import BookingPolicy
 
@@ -19,13 +21,13 @@ class BookingService:
         repository: BookingRepository,
         clock: Clock,
         ids: IdGenerator,
-        notifier: Notifier,
+        event_bus: EventBus,
         policy_for: PolicyFor,
     ):
         self._repository = repository
         self._clock = clock
         self._ids = ids
-        self._notifier = notifier
+        self._event_bus = event_bus
         self._policy_for = policy_for
 
     async def create(self, request: BookingRequest) -> Booking:
@@ -49,7 +51,15 @@ class BookingService:
             period=request.period,
         )
         await self._repository.add(booking)
-        self._notifier.booking_created(booking.user_id, booking.id)
+
+        # Публикуем событие вместо прямого вызова нотификатора
+        event = BookingCreated(
+            event_id=str(uuid.uuid4()),
+            booking_id=str(booking.id),
+            user_id=str(booking.user_id),
+            occurred_at=now,
+        )
+        await self._event_bus.publish_booking_created(event)
 
         structlog.get_logger().info("booking_created", booking_id=booking.id)
         return booking

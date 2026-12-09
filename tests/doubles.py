@@ -1,6 +1,7 @@
 from datetime import datetime
 
-from booking.domain.models import BookingId, UserId
+from booking.domain.events import BookingCreated
+from booking.domain.models import BookingId
 
 
 class FixedClock:
@@ -20,9 +21,11 @@ class SequentialIds:
         return BookingId(f"b-{self._counter}")
 
 
-class SpyNotifier:
-    def __init__(self) -> None:
-        self.notified: list[tuple[UserId, BookingId]] = []
+class FakeEventBus:
+    """Записывает события в список, чтобы тесты могли их проверить."""
 
-    def booking_created(self, user_id: UserId, booking_id: BookingId) -> None:
-        self.notified.append((user_id, booking_id))
+    def __init__(self) -> None:
+        self.events: list[BookingCreated] = []
+
+    async def publish_booking_created(self, event: BookingCreated) -> None:
+        self.events.append(event)
