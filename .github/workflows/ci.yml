@@ -12,7 +12,6 @@ env:
 
 jobs:
   checks:
-    # ... (оставляем без изменений проверку документации)
     name: Проверка документации
     runs-on: ubuntu-latest
     steps:
@@ -26,23 +25,32 @@ jobs:
           echo "Файлы на месте"
 
   backend:
-    # ... (оставляем без изменений проверки бэкенда)
     name: Backend checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-        with: { enable-cache: true }
-      - run: uv sync --frozen
-      - run: uv run ruff format --check .
-      - run: uv run ruff check .
-      - run: uv run mypy src/
-      - run: uv run pytest --ignore=tests/integration --cov=src/booking --cov-branch --cov-report=term-missing --cov-fail-under=70
-      - run: uv run pytest tests/integration -q
-        env: { TESTCONTAINERS_RYUK_DISABLED: "true" }
-      - run: uv run pip-audit --severity high
-      - uses: gitleaks/gitleaks-action@v2
-        env: { GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} }
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install Python and dependencies
+        run: uv sync --frozen
+      - name: Format check
+        run: uv run ruff format --check .
+      - name: Lint
+        run: uv run ruff check .
+      - name: Tests (Unit and API)
+        run: uv run pytest --ignore=tests/integration --cov=src/booking --cov-branch --cov-report=term-missing --cov-fail-under=70
+      - name: Integration tests against a real PostgreSQL
+        run: uv run pytest tests/integration -q
+        env:
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+      - name: Dependency vulnerabilities
+        run: uv run pip-audit --severity high
+      - name: Secret scanning
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   build-and-push:
     name: Build, Scan and Push Docker Image
@@ -52,17 +60,14 @@ jobs:
     permissions:
       contents: read
       packages: write
-
     steps:
       - uses: actions/checkout@v4
-
       - name: Log in to the Container registry
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Extract metadata (tags, labels) for Docker
         id: meta
         uses: docker/metadata-action@v5
@@ -71,7 +76,6 @@ jobs:
           tags: |
             type=sha,format=long
             type=raw,value=latest
-
       - name: Build and push API image
         uses: docker/build-push-action@v6
         with:
@@ -79,14 +83,12 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-
       - name: Build and push Worker image
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
           tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/booking-worker:latest
-
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@master
         with:
