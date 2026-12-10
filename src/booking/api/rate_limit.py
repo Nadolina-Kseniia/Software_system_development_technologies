@@ -1,4 +1,5 @@
 """Rate limiting middleware using Valkey (Redis)."""
+
 from typing import Any
 
 import structlog

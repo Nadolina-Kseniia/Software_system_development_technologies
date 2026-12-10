@@ -43,9 +43,7 @@ async def version(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> VersionResponse:
     """Report the version and the environment of the running code."""
-    return VersionResponse(
-        version=settings.app_version, environment=settings.environment
-    )
+    return VersionResponse(version=settings.app_version, environment=settings.environment)
 
 
 @router.get("/ready", response_model=ReadyResponse)
@@ -57,11 +55,7 @@ async def ready(request: Request, response: Response) -> ReadyResponse:
         response.status_code = 503
         return ReadyResponse(
             status="unavailable",
-            checks={
-                "shutdown": ReadyCheck(
-                    status="unavailable", error="shutting down"
-                )
-            },
+            checks={"shutdown": ReadyCheck(status="unavailable", error="shutting down")},
             version=request.app.version,
         )
 
@@ -86,9 +80,7 @@ async def ready(request: Request, response: Response) -> ReadyResponse:
         if broker_conn and not broker_conn.is_closed:
             checks["broker"] = ReadyCheck(status="ok")
         else:
-            checks["broker"] = ReadyCheck(
-                status="unavailable", error="connection closed"
-            )
+            checks["broker"] = ReadyCheck(status="unavailable", error="connection closed")
             overall_status = "unavailable"
     except Exception as e:
         checks["broker"] = ReadyCheck(status="unavailable", error=str(e))
@@ -109,6 +101,4 @@ async def ready(request: Request, response: Response) -> ReadyResponse:
     # 503 только если БД или Брокер недоступны
     response.status_code = 503 if overall_status == "unavailable" else 200
 
-    return ReadyResponse(
-        status=overall_status, checks=checks, version=request.app.version
-    )
+    return ReadyResponse(status=overall_status, checks=checks, version=request.app.version)
