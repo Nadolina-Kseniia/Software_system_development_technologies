@@ -2,20 +2,34 @@ name: booking
 
 services:
   api:
-    build:
-      context: .
-      args:
-        APP_VERSION: ${APP_VERSION:-0.0.0-dev}
+    build: .
     ports:
       - "8080:8080"
     environment:
-      # Внутри Docker сеть работает по имени службы 'db' и порту 5432
       DATABASE_URL: postgresql://booking:booking@db:5432/booking
+      RABBITMQ_URL: amqp://guest:guest@broker:5672/
+      VALKEY_URL: redis://cache:6379/0
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      ENVIRONMENT: ${ENVIRONMENT:-development}
     depends_on:
-      db:
-        condition: service_healthy
+      db: { condition: service_healthy }
+      broker: { condition: service_healthy }
+      cache: { condition: service_started }
+
+  worker:
+    build: .
+    command: python -m booking.workers.worker
+    environment:
+      DATABASE_URL: postgresql://booking:booking@db:5432/booking
+      RABBITMQ_URL: amqp://guest:guest@broker:5672/
+      VALKEY_URL: redis://cache:6379/0
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      broker: { condition: service_healthy }
+      cache: { condition: service_started }
 
   db:
     image: postgres:17-alpine
@@ -24,8 +38,6 @@ services:
       POSTGRES_PASSWORD: booking
       POSTGRES_DB: booking
     ports:
-      # Пробрасываем порт 5432 из Docker наружу на порт 5433 вашего Windows.
-      # Это нужно, чтобы Alembic и тесты с вашего компьютера могли подключаться.
       - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -33,6 +45,28 @@ services:
       test: ["CMD-SHELL", "pg_isready -U booking"]
       interval: 3s
       retries: 5
+
+  broker:
+    image: rabbitmq:3.13-management-alpine
+    ports:
+      - "5672:5672"   # Порт для кода
+      - "15672:15672" # Веб-интерфейс (http://localhost:15672, guest/guest)
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  cache:
+    image: valkey/valkey:8-alpine
+    ports:
+      - "6379:6379"
+
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "8025:8025" # Веб-интерфейс для чтения писем (http://localhost:8025)
+      - "1025:1025" # SMTP порт для кода
 
 volumes:
   pgdata:

@@ -7,7 +7,7 @@ from booking.domain.errors import SeatAlreadyBooked
 from booking.domain.models import BookingRequest, SeatId, TimeRange, UserId
 from booking.services.booking_service import BookingService
 from booking.services.policies import policy_for
-from tests.doubles import FixedClock, SequentialIds, SpyNotifier
+from tests.doubles import FakeEventBus, FixedClock, SequentialIds
 
 NOW = datetime(2030, 10, 14, 8, 0, tzinfo=UTC)
 
@@ -21,23 +21,21 @@ def _request(hour: int = 9, hours: int = 3) -> BookingRequest:
 
 @pytest.fixture
 def service():
-    notifier = SpyNotifier()
+    event_bus = FakeEventBus()
     return (
         BookingService(
             repository=InMemoryBookingRepository(),
             clock=FixedClock(NOW),
             ids=SequentialIds(),
-            notifier=notifier,
+            event_bus=event_bus,
             policy_for=policy_for,
         ),
-        notifier,
+        event_bus,
     )
 
 
-# ВНИМАНИЕ: Добавлен async def
 async def test_booking_gets_a_generated_id(service) -> None:
     svc, _ = service
-    # ВНИМАНИЕ: Добавлен await
     booking = await svc.create(_request())
     assert booking.id == "b-1"
 
@@ -45,12 +43,16 @@ async def test_booking_gets_a_generated_id(service) -> None:
 async def test_second_booking_on_the_same_seat_is_rejected(service) -> None:
     svc, _ = service
     await svc.create(_request(hour=9, hours=3))
-
     with pytest.raises(SeatAlreadyBooked):
         await svc.create(_request(hour=10, hours=1))
 
 
-async def test_user_is_notified(service) -> None:
-    svc, notifier = service
+async def test_event_is_published(service) -> None:
+    svc, event_bus = service
     booking = await svc.create(_request())
-    assert notifier.notified == [(booking.user_id, booking.id)]
+
+    # Проверяем, что событие опубликовано
+    assert len(event_bus.events) == 1
+    event = event_bus.events[0]
+    assert event.booking_id == str(booking.id)
+    assert event.user_id == str(booking.user_id)

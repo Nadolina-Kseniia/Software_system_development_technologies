@@ -27,9 +27,15 @@ class Settings(BaseSettings):
 
     database_url: PostgresDsn
 
-    # ADDED FOR AUTHENTICATION
+    # Authentication
     jwt_secret: SecretStr = SecretStr("dev-only-secret-change-me")
     jwt_ttl_minutes: int = 60
+
+    # Async Infrastructure (LR 6)
+    rabbitmq_url: str = "amqp://guest:guest@localhost:5672/"
+    valkey_url: str = "redis://localhost:6379/0"
+    smtp_host: str = "localhost"
+    smtp_port: int = 1025
 
 
 @lru_cache
