@@ -1,4 +1,5 @@
 """Outbox Relay Worker."""
+
 import asyncio
 
 import aio_pika

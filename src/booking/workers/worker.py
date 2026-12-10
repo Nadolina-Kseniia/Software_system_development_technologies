@@ -46,16 +46,12 @@ async def main() -> None:
     await notif_queue.bind(exchange, routing_key="booking.created")
 
     # 4. Queue for cache invalidation
-    cache_queue = await channel.declare_queue(
-        "booking.cache-invalidation", durable=True
-    )
+    cache_queue = await channel.declare_queue("booking.cache-invalidation", durable=True)
     await cache_queue.bind(exchange, routing_key="booking.*")
 
     # 5. Start consumers
     await notif_queue.consume(
-        lambda msg: process_notification(
-            msg, events, settings.smtp_host, settings.smtp_port
-        )
+        lambda msg: process_notification(msg, events, settings.smtp_host, settings.smtp_port)
     )
     await cache_queue.consume(lambda msg: process_cache_invalidation(msg, cache))
 

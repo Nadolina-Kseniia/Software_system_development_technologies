@@ -1,4 +1,5 @@
 """Seat listing endpoints with Cache-Aside."""
+
 import json
 from typing import Annotated
 
