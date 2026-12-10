@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from booking.api.dependencies import get_booking_service, get_db_connection
 from booking.api.security import CurrentUser, get_current_user
 from booking.domain.models import BookingRequest, SeatId, TimeRange, UserId
+from booking.services.audit import AuditService
 from booking.services.booking_service import BookingService
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
@@ -39,6 +40,7 @@ async def create_booking(
     connection: Annotated[asyncpg.Connection, Depends(get_db_connection)],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> BookingResponse:
+    # Idempotency check
     if idempotency_key:
         cached = await connection.fetchrow(
             "SELECT response FROM idempotency_keys WHERE key = $1", idempotency_key
@@ -53,6 +55,15 @@ async def create_booking(
     )
 
     booking = await service.create(request)
+
+    # Логируем в аудит
+    audit = AuditService(connection)
+    await audit.log(
+        user_id=user.user_id,
+        action="booking_created",
+        entity_id=str(booking.id),
+        details={"seat_id": str(booking.seat_id)},
+    )
 
     response_data = BookingResponse(
         id=str(booking.id),
