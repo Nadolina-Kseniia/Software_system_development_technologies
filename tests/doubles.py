@@ -21,11 +21,9 @@ class SequentialIds:
         return BookingId(f"b-{self._counter}")
 
 
-class FakeEventBus:
-    """Записывает события в список, чтобы тесты могли их проверить."""
-
+class FakeOutbox:
     def __init__(self) -> None:
         self.events: list[BookingCreated] = []
 
-    async def publish_booking_created(self, event: BookingCreated) -> None:
+    async def save_event(self, event: BookingCreated) -> None:
         self.events.append(event)

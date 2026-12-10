@@ -4,7 +4,7 @@ import json
 from typing import Annotated
 
 import asyncpg
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from booking.adapters.seat_query import SeatQueryService
@@ -23,19 +23,19 @@ class SeatResponse(BaseModel):
 
 @router.get("", response_model=list[SeatResponse])
 async def list_seats(
-    request,
+    request: Request,
     connection: Annotated[asyncpg.Connection, Depends(get_db_connection)],
 ) -> list[SeatResponse]:
     cache = ValkeyCache(request.app.state.redis)
     cache_key = "seats:list"
 
-    # 1. Пытаемся прочитать из кеша
+    # 1. Try to read from cache
     cached = await cache.get(cache_key)
     if cached:
         seats_data = json.loads(cached)
         return [SeatResponse(**s) for s in seats_data]
 
-    # 2. Если нет — идем в базу
+    # 2. If miss — go to database
     service = SeatQueryService(connection)
     seats = await service.list_active()
     result = [
@@ -43,6 +43,6 @@ async def list_seats(
         for s in seats
     ]
 
-    # 3. Сохраняем в кеш на 5 секунд (ADR-0005)
+    # 3. Save to cache for 5 seconds (ADR-0005)
     await cache.set(cache_key, json.dumps([r.model_dump() for r in result]), ttl_seconds=5)
     return result
