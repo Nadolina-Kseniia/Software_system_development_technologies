@@ -1,16 +1,23 @@
-"""System endpoints (health, readiness)."""
+"""System endpoints (health, readiness, version)."""
 
 import time
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
+
+from booking.config import Settings, get_settings
 
 router = APIRouter(tags=["system"])
 
 
 class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
+
+
+class VersionResponse(BaseModel):
+    version: str
+    environment: str
 
 
 class ReadyCheck(BaseModel):
@@ -31,6 +38,16 @@ async def health() -> HealthResponse:
     return HealthResponse()
 
 
+@router.get("/version", response_model=VersionResponse)
+async def version(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> VersionResponse:
+    """Report the version and the environment of the running code."""
+    return VersionResponse(
+        version=settings.app_version, environment=settings.environment
+    )
+
+
 @router.get("/ready", response_model=ReadyResponse)
 async def ready(request: Request, response: Response) -> ReadyResponse:
     """Readiness probe. Checks DB, Broker, and Cache."""
@@ -40,7 +57,11 @@ async def ready(request: Request, response: Response) -> ReadyResponse:
         response.status_code = 503
         return ReadyResponse(
             status="unavailable",
-            checks={"shutdown": ReadyCheck(status="unavailable", error="shutting down")},
+            checks={
+                "shutdown": ReadyCheck(
+                    status="unavailable", error="shutting down"
+                )
+            },
             version=request.app.version,
         )
 
@@ -61,13 +82,13 @@ async def ready(request: Request, response: Response) -> ReadyResponse:
 
     # 2. Broker (Essential)
     try:
-        if (
-            request.app.state.rabbitmq_connection
-            and not request.app.state.rabbitmq_connection.is_closed
-        ):
+        broker_conn = request.app.state.rabbitmq_connection
+        if broker_conn and not broker_conn.is_closed:
             checks["broker"] = ReadyCheck(status="ok")
         else:
-            checks["broker"] = ReadyCheck(status="unavailable", error="connection closed")
+            checks["broker"] = ReadyCheck(
+                status="unavailable", error="connection closed"
+            )
             overall_status = "unavailable"
     except Exception as e:
         checks["broker"] = ReadyCheck(status="unavailable", error=str(e))
@@ -88,4 +109,6 @@ async def ready(request: Request, response: Response) -> ReadyResponse:
     # 503 только если БД или Брокер недоступны
     response.status_code = 503 if overall_status == "unavailable" else 200
 
-    return ReadyResponse(status=overall_status, checks=checks, version=request.app.version)
+    return ReadyResponse(
+        status=overall_status, checks=checks, version=request.app.version
+    )

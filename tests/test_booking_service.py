@@ -7,7 +7,7 @@ from booking.domain.errors import SeatAlreadyBooked
 from booking.domain.models import BookingRequest, SeatId, TimeRange, UserId
 from booking.services.booking_service import BookingService
 from booking.services.policies import policy_for
-from tests.doubles import FakeEventBus, FixedClock, SequentialIds
+from tests.doubles import FakeOutbox, FixedClock, SequentialIds
 
 NOW = datetime(2030, 10, 14, 8, 0, tzinfo=UTC)
 
@@ -21,16 +21,16 @@ def _request(hour: int = 9, hours: int = 3) -> BookingRequest:
 
 @pytest.fixture
 def service():
-    event_bus = FakeEventBus()
+    outbox = FakeOutbox()
     return (
         BookingService(
             repository=InMemoryBookingRepository(),
             clock=FixedClock(NOW),
             ids=SequentialIds(),
-            event_bus=event_bus,
+            outbox=outbox,
             policy_for=policy_for,
         ),
-        event_bus,
+        outbox,
     )
 
 
@@ -47,12 +47,11 @@ async def test_second_booking_on_the_same_seat_is_rejected(service) -> None:
         await svc.create(_request(hour=10, hours=1))
 
 
-async def test_event_is_published(service) -> None:
-    svc, event_bus = service
+async def test_event_is_saved_to_outbox(service) -> None:
+    svc, outbox = service
     booking = await svc.create(_request())
 
-    # Проверяем, что событие опубликовано
-    assert len(event_bus.events) == 1
-    event = event_bus.events[0]
+    assert len(outbox.events) == 1
+    event = outbox.events[0]
     assert event.booking_id == str(booking.id)
     assert event.user_id == str(booking.user_id)
