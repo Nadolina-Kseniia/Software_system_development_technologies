@@ -1,32 +1,49 @@
-FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim
+# ==========================================
+# Stage 1: Builder (сборка зависимостей)
+# ==========================================
+FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim AS builder
 
-# Переменные uv: ставить в системное окружение, не копировать файлы из кеша
+# Переменные для uv
 ENV UV_COMPILE_BYTECODE=1 \
-    UV_LINK_MODE=copy \
-    PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
-    UV_INDEX_URL=https://pypi-mirror.gitverse.ru/simple/
+    UV_LINK_MODE=copy
 
 WORKDIR /app
 
-# Зависимости — отдельным слоем, до копирования кода.
+# Сначала ставим только зависимости (кешируется)
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
-# Код — последним
+# Затем копируем код и ставим сам проект
 COPY README.md ./
 COPY src/ ./src/
 RUN uv sync --frozen --no-dev
 
-# Процесс не должен работать от root
+# ==========================================
+# Stage 2: Runtime (финальный образ)
+# ==========================================
+FROM python:3.13-slim-bookworm AS runtime
+
+# Не писать байткод, не буферизировать вывод
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+# Копируем ТОЛЬКО виртуальное окружение и код из builder'а
+COPY --from=builder /app/.venv /app/.venv
+COPY --from=builder /app/src /app/src
+COPY --from=builder /app/README.md /app/README.md
+
+# Создаем непривилегированного пользователя
 RUN useradd --create-home --uid 10001 appuser \
     && chown -R appuser:appuser /app
 USER appuser
 
+# Добавляем venv в PATH
 ENV PATH="/app/.venv/bin:$PATH"
+
 EXPOSE 8080
 
-# Версия подставляется при сборке
 ARG APP_VERSION=0.0.0-dev
 ENV APP_VERSION=$APP_VERSION
 
