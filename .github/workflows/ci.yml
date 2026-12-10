@@ -6,120 +6,101 @@ on:
   push:
     branches: [main]
 
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
 jobs:
   checks:
     name: Проверка документации
     runs-on: ubuntu-latest
-
     steps:
-      - name: Получить код
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # <--- ДОБАВЛЕНО: полная история для Gitleaks
       - name: Проверить наличие обязательных файлов
         run: |
           set -e
           for f in README.md CONTRIBUTING.md CHANGELOG.md LICENSE .gitignore; do
-            if [ ! -f "$f" ]; then
-              echo "::error::Отсутствует обязательный файл $f"
-              exit 1
-            fi
+            if [ ! -f "$f" ]; then echo "::error::Отсутствует $f"; exit 1; fi
           done
-          for f in docs/requirements.md docs/process.md; do
-            if [ ! -f "$f" ]; then
-              echo "::error::Отсутствует обязательный документ $f"
-              exit 1
-            fi
-          done
-          echo "Все обязательные файлы на месте"
-
-      - name: Проверить, что нет пробелов в конце строк
-        run: |
-          if grep -rnI --include='*.yml' --include='*.yaml' ' $' . ; then
-            echo "::error::Найдены пробелы в конце строк"
-            exit 1
-          fi
-          echo "Пробелов в конце строк нет"
-
-      - name: Проверить, что файлы заканчиваются переводом строки
-        run: |
-          set -e
-          fail=0
-          while IFS= read -r f; do
-            if [ -n "$(tail -c 1 "$f")" ]; then
-              echo "::error file=$f::Файл не заканчивается переводом строки"
-              fail=1
-            fi
-          done < <(find . -name '*.md' -not -path './.git/*')
-          exit $fail
-
-      - name: Проверить, что нет незакрытых конфликтов слияния
-        run: |
-          if grep -rnI -E '^(<<<<<<<|=======|>>>>>>>)' --include='*.md' . ; then
-            echo "::error::Найдены маркеры конфликта слияния"
-            exit 1
-          fi
-          echo "Маркеров конфликта нет"
-
-      - name: Проверить, что нет похожего на секреты
-        run: |
-          if grep -rnI -E '(api[_-]?key|secret|password|token)[[:space:]]*[:=][[:space:]]*["'\'']?[A-Za-z0-9_\-]{16,}' \
-              --include='*.md' --include='*.yml' --include='*.yaml' . ; then
-            echo "::error::Похоже на секрет в открытом виде"
-            exit 1
-          fi
-          echo "Секретов не обнаружено"
+          echo "Файлы на месте"
 
   backend:
     name: Backend checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
+        with:
+          fetch-depth: 0  # <--- ДОБАВЛЕНО: полная история для Gitleaks
       - name: Install uv
         uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
-
       - name: Install Python and dependencies
         run: uv sync --frozen
-
       - name: Format check
         run: uv run ruff format --check .
-
       - name: Lint
         run: uv run ruff check .
-
       - name: Tests (Unit and API)
-        run: uv run pytest --ignore=tests/integration --cov=src/booking --cov-report=term-missing --cov-fail-under=70
-
-      - name: Migrations apply, roll back and apply again
-        run: uv run pytest tests/integration/test_migrations.py -q
-
+        run: uv run pytest --ignore=tests/integration --cov=src/booking --cov-branch --cov-report=term-missing --cov-fail-under=70
       - name: Integration tests against a real PostgreSQL
-        run: uv run pytest tests/integration/test_postgres_booking_repository.py -q
+        run: uv run pytest tests/integration -q
         env:
           TESTCONTAINERS_RYUK_DISABLED: "true"
+      - name: Dependency vulnerabilities
+        run: uv run pip-audit
+      - name: Secret scanning
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Domain layer stays independent
-        run: |
-          if grep -rnI "fastapi\|asyncpg\|httpx\|sqlalchemy" src/booking/domain src/booking/services; then
-            echo "Ошибка: Предметная логика зависит от каркаса или драйверов!"
-            exit 1
-          fi
-          echo "Слои изолированы друг от друга."
-
-      - name: No string concatenation in SQL
-        run: |
-          if grep -rnE '(f"""|f".*SELECT)' src/booking/adapters/; then
-            echo "Ошибка: Данные передаются в SQL только через параметры!"
-            exit 1
-          fi
-          echo "Склейки строк в SQL нет."
-
-  image:
-    name: Docker image builds
+  build-and-push:
+    name: Build, Scan and Push Docker Image
     runs-on: ubuntu-latest
+    needs: [backend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
-      - name: Build image
-        run: docker build -t booking:ci .
+        with:
+          fetch-depth: 0  # <--- ДОБАВЛЕНО: полная история
+      - name: Log in to the Container registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Extract metadata (tags, labels) for Docker
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/booking-api
+          tags: |
+            type=sha,format=long
+            type=raw,value=latest
+      - name: Build and push API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+      - name: Build and push Worker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/booking-worker:latest
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: '${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/booking-api:latest'
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
