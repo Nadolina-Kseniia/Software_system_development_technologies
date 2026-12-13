@@ -1,6 +1,7 @@
 // src/api/client.js
 import { useAuthStore } from '@/stores/auth.js';
 import { ApiError, ValidationError } from './errors.js';
+import { ApiError } from './errors.js';
 import { validateResponse } from './validate.js';
 
 // Относительный адрес: прокси Vite (и nginx в будущем) перенаправит /api на сервис

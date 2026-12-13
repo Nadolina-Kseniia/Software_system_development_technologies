@@ -1,0 +1,404 @@
+openapi: 3.1.0
+info:
+  title: Parking Reservation API
+  version: 0.10.0
+  description: |
+    API бронирования парковочных мест. Контракт описывает операции,
+    которыми пользуется клиентское приложение: список мест на дату,
+    создание и отмена брони, список своих броней, вход и обновление маркера.
+
+    Ошибки возвращаются в формате RFC 9457 (application/problem+json).
+    Расширяемые перечисления: новое значение может быть добавлено без
+    новой версии API; клиент обязан показать элемент, а не падать.
+
+servers:
+  - url: /api
+    description: Относительный адрес; перенаправление на сервис делает nginx
+
+tags:
+  - name: auth
+    description: Выдача и обновление маркеров доступа
+  - name: parking-spots
+    description: Список мест с занятостью на дату
+  - name: reservations
+    description: Создание, просмотр и отмена броней
+
+paths:
+  /v1/auth/token:
+    post:
+      tags: [auth]
+      summary: Вход по электронной почте и паролю
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Пара маркеров
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v1/auth/refresh:
+    post:
+      tags: [auth]
+      summary: Обновление маркера доступа
+      operationId: refreshToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: Новая пара маркеров
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /v1/parking-spots:
+    get:
+      tags: [parking-spots]
+      summary: Список мест с занятостью на дату
+      operationId: listParkingSpots
+      security: []
+      parameters:
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+          description: Дата в формате YYYY-MM-DD
+      responses:
+        '200':
+          description: Список мест
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingSpotListResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /v1/reservations:
+    get:
+      tags: [reservations]
+      summary: Мои брони
+      operationId: listMyReservations
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Список броней владельца маркера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [reservations]
+      summary: Создать бронь
+      operationId: createReservation
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: |
+            Ключ идемпотентности, порождённый клиентом до первой отправки.
+            Повтор с тем же ключом возвращает уже созданную бронь с кодом 200.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReservationRequest'
+      responses:
+        '201':
+          description: Бронь создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+        '200':
+          description: Бронь уже была создана с этим ключом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /v1/reservations/{reservation_id}/cancellation:
+    post:
+      tags: [reservations]
+      summary: Отменить бронь
+      operationId: cancelReservation
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: reservation_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Бронь отменена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    Unauthorized:
+      description: Маркер отсутствует, недействителен или истёк
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: Ресурс не найден
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: Конфликт с текущим состоянием
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ValidationError:
+      description: Ошибка проверки запроса
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    RateLimited:
+      description: Слишком много запросов
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Через сколько секунд повторить
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+  schemas:
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+
+    RefreshRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+
+    TokenPair:
+      type: object
+      required: [access_token, refresh_token, expires_in]
+      properties:
+        access_token:
+          type: string
+          description: JWT с полем sub
+        refresh_token:
+          type: string
+        expires_in:
+          type: integer
+          description: Срок действия access-токена в секундах
+
+    ParkingSpotKind:
+      type: string
+      description: |
+        Вид парковочного места. Расширяемое перечисление: новое значение
+        может быть добавлено без новой версии API. Клиент обязан показать
+        место, а не падать.
+      enum: [standard, covered, disabled, electric]
+      x-extensible-enum: true
+
+    ReservationStatus:
+      type: string
+      description: |
+        Состояние брони. Расширяемое перечисление: новое значение
+        может быть добавлено без новой версии API.
+      enum: [active, cancelled, completed, no_show]
+      x-extensible-enum: true
+
+    BusyInterval:
+      type: object
+      required: [starts_at, ends_at]
+      properties:
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+
+    ParkingSpot:
+      type: object
+      required: [id, code, kind, capacity, is_available, busy_intervals, max_minutes]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          description: Человекочитаемый код места, например P-1
+        kind:
+          $ref: '#/components/schemas/ParkingSpotKind'
+        capacity:
+          type: integer
+          minimum: 1
+        is_available:
+          type: boolean
+        busy_intervals:
+          type: array
+          items:
+            $ref: '#/components/schemas/BusyInterval'
+        max_minutes:
+          type: integer
+          description: Максимальная длительность брони в минутах
+
+    ParkingSpotListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParkingSpot'
+
+    CreateReservationRequest:
+      type: object
+      required: [spot_id, starts_at, ends_at]
+      properties:
+        spot_id:
+          type: string
+          format: uuid
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+
+    Reservation:
+      type: object
+      required: [id, spot_id, user_id, starts_at, ends_at, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        spot_id:
+          type: string
+          format: uuid
+        spot_code:
+          type: string
+          description: |
+            Код места. Необязательное поле в схеме, но обязательное
+            для потребителя: без него для показа подтверждения нужен
+            второй запрос за списком мест.
+        user_id:
+          type: string
+          format: uuid
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/ReservationStatus'
+        created_at:
+          type: string
+          format: date-time
+
+    ReservationListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reservation'
+
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri
+          description: URI, идентифицирующий вид ошибки
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+          description: Текст для разработчика, не для показа пользователю
+        instance:
+          type: string
+          format: uri
+        request_id:
+          type: string
+          description: Идентификатор обращения для журнала
+        errors:
+          type: array
+          description: Ошибки проверки запроса по полям
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string

@@ -40,6 +40,14 @@ async function submit() {
       fieldErrors.value = error.getFieldErrors();
     } else {
       // В остальных случаях отдаем родителю
+  } catch (error) {
+    // Если пришла ошибка 422 и есть массив fields — показываем у полей
+    if (error.status === 422 && error.fields && error.fields.length > 0) {
+      fieldErrors.value = Object.fromEntries(
+        error.fields.map((item) => [item.field, item.message]),
+      );
+    } else {
+      // В остальных случаях отдаем ошибку родителю
       emit('failed', error);
     }
   } finally {
