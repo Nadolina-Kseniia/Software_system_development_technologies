@@ -22,6 +22,7 @@ describe('ReservationForm', () => {
     createReservation.mockReturnValue(new Promise(() => {}));
     const wrapper = mount(ReservationForm, { props });
 
+    // Заполняем поля, чтобы не было ошибки преобразования времени
     await wrapper.find('#starts-at').setValue('10:00');
     await wrapper.find('#ends-at').setValue('12:00');
 
@@ -40,6 +41,10 @@ describe('ReservationForm', () => {
         errors: [{ field: 'starts_at', message: 'Время начала в прошлом' }],
       })
     );
+    createReservation.mockRejectedValue({
+      status: 422,
+      fields: [{ field: 'starts_at', message: 'Время начала в прошлом' }],
+    });
     const wrapper = mount(ReservationForm, { props });
 
     await wrapper.find('#starts-at').setValue('10:00');
