@@ -2,6 +2,7 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ReservationForm from '@/components/ReservationForm.vue';
 import { createReservation } from '@/api/reservations.js';
+import { ValidationError } from '@/api/errors.js'; // <-- ДОБАВЛЕН ИМПОРТ
 
 vi.mock('@/api/reservations.js', () => ({
   createReservation: vi.fn(),
@@ -34,6 +35,12 @@ describe('ReservationForm', () => {
   });
 
   it('показывает ошибки 422 у соответствующих полей', async () => {
+    // <-- ИСПОЛЬЗУЕМ ValidationError ЗДЕСЬ
+    createReservation.mockRejectedValue(
+      new ValidationError({
+        errors: [{ field: 'starts_at', message: 'Время начала в прошлом' }],
+      })
+    );
     createReservation.mockRejectedValue({
       status: 422,
       fields: [{ field: 'starts_at', message: 'Время начала в прошлом' }],

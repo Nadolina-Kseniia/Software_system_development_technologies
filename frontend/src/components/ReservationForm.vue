@@ -34,6 +34,12 @@ async function submit() {
       { idempotencyKey: idempotencyKey.value },
     );
     emit('created', reservation);
+    } catch (error) {
+    // Если это ошибка валидации, показываем у полей
+    if (error.name === 'ValidationError') {
+      fieldErrors.value = error.getFieldErrors();
+    } else {
+      // В остальных случаях отдаем родителю
   } catch (error) {
     // Если пришла ошибка 422 и есть массив fields — показываем у полей
     if (error.status === 422 && error.fields && error.fields.length > 0) {

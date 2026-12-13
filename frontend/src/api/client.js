@@ -1,5 +1,6 @@
 // src/api/client.js
 import { useAuthStore } from '@/stores/auth.js';
+import { ApiError, ValidationError } from './errors.js';
 import { ApiError } from './errors.js';
 import { validateResponse } from './validate.js';
 
@@ -52,6 +53,9 @@ export async function request(
       throw new ApiError(response.status, { type: 'unavailable', title: 'Сервер недоступен' });
     }
     const problem = await response.json().catch(() => ({}));
+    if (response.status === 422) {
+        throw new ValidationError(problem);
+    }
     throw new ApiError(response.status, problem);
   }
 

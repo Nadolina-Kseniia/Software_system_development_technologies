@@ -63,3 +63,15 @@ export class ContractError extends Error {
     return false;
   }
 }
+export class ValidationError extends ApiError {
+  constructor(problem) {
+    super(422, problem);
+    this.name = 'ValidationError';
+  }
+
+  getFieldErrors() {
+    return Object.fromEntries(
+      (this.fields || []).map((item) => [item.field, item.message])
+    );
+  }
+}
