@@ -2,7 +2,8 @@
 
 from datetime import UTC, datetime, timedelta
 
-from jose import JWTError, jwt
+import jwt
+from jwt.exceptions import PyJWTError
 
 from booking.config import Settings
 
@@ -32,7 +33,7 @@ class AuthService:
     def verify(self, token: str) -> dict:
         try:
             payload = jwt.decode(token, self._secret, algorithms=[_ALGORITHM])
-        except JWTError as error:
+        except PyJWTError as error:  # <-- Заменили JWTError на PyJWTError
             raise InvalidToken(str(error)) from error
         if payload.get("typ") != "access":
             raise InvalidToken("wrong token type")

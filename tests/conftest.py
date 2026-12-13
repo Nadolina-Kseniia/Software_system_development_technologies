@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import asyncpg
 import pytest
@@ -11,20 +11,17 @@ from fastapi.testclient import TestClient
 from testcontainers.postgres import PostgresContainer
 
 from booking.adapters.in_memory_repository import InMemoryBookingRepository
-from booking.adapters.logging_notifier import LoggingNotifier
 from booking.adapters.system_clock import SystemClock, UuidIdGenerator
 from booking.api.dependencies import get_booking_service, get_db_connection
 from booking.api.security import CurrentUser, get_current_user
 from booking.app import create_app
 from booking.config import Settings
 from booking.services.booking_service import BookingService
+from booking.services.outbox import OutboxService
 from booking.services.policies import policy_for
 
 TEST_DATABASE_URL = "postgresql://test:test@localhost:5432/test"
-
 ROOT = Path(__file__).resolve().parent.parent
-
-_test_repository = InMemoryBookingRepository()
 
 
 @pytest.fixture
@@ -41,12 +38,19 @@ def settings() -> Settings:
 def client(settings: Settings) -> Iterator[TestClient]:
     app = create_app(settings=settings)
 
+    # Добавляем мок Redis в состояние приложения для middleware
+    app.state.redis = AsyncMock()
+    app.state.redis.incr.return_value = 1  # Чтобы rate limit не срабатывал
+    app.state.is_shutting_down = False
+
+    test_repository = InMemoryBookingRepository()
+
     def override_get_booking_service() -> BookingService:
         return BookingService(
-            repository=_test_repository,
+            repository=test_repository,
             clock=SystemClock(),
             ids=UuidIdGenerator(),
-            notifier=LoggingNotifier(),
+            outbox=MagicMock(spec=OutboxService),
             policy_for=policy_for,
         )
 

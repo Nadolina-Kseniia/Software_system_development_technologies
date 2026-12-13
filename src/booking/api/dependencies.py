@@ -5,10 +5,10 @@ import asyncpg
 from fastapi import Depends, Request
 
 from booking.adapters.db import UnitOfWork
-from booking.adapters.logging_notifier import LoggingNotifier
 from booking.adapters.postgres_booking_repository import PostgresBookingRepository
 from booking.adapters.system_clock import SystemClock, UuidIdGenerator
 from booking.services.booking_service import BookingService
+from booking.services.outbox import OutboxService
 from booking.services.policies import policy_for
 
 
@@ -24,7 +24,7 @@ async def get_booking_service(
             repository=PostgresBookingRepository(connection),
             clock=SystemClock(),
             ids=UuidIdGenerator(),
-            notifier=LoggingNotifier(),
+            outbox=OutboxService(connection),  # <--- Передаем Outbox
             policy_for=policy_for,
         )
 

@@ -1,6 +1,7 @@
 from datetime import datetime
 
-from booking.domain.models import BookingId, UserId
+from booking.domain.events import BookingCreated
+from booking.domain.models import BookingId
 
 
 class FixedClock:
@@ -20,9 +21,9 @@ class SequentialIds:
         return BookingId(f"b-{self._counter}")
 
 
-class SpyNotifier:
+class FakeOutbox:
     def __init__(self) -> None:
-        self.notified: list[tuple[UserId, BookingId]] = []
+        self.events: list[BookingCreated] = []
 
-    def booking_created(self, user_id: UserId, booking_id: BookingId) -> None:
-        self.notified.append((user_id, booking_id))
+    async def save_event(self, event: BookingCreated) -> None:
+        self.events.append(event)

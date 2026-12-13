@@ -2,20 +2,44 @@ name: booking
 
 services:
   api:
-    build:
-      context: .
-      args:
-        APP_VERSION: ${APP_VERSION:-0.0.0-dev}
+    build: .
+    restart: unless-stopped
     ports:
       - "8080:8080"
     environment:
-      # Внутри Docker сеть работает по имени службы 'db' и порту 5432
       DATABASE_URL: postgresql://booking:booking@db:5432/booking
+      RABBITMQ_URL: amqp://guest:guest@broker:5672/
+      VALKEY_URL: redis://cache:6379/0
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      ENVIRONMENT: ${ENVIRONMENT:-development}
+      # Для наблюдаемости (Модуль 14)
+      OTLP_ENDPOINT: http://jaeger:4317
+      METRICS_PORT: 9100
+      SERVICE_NAME: booking-service
     depends_on:
-      db:
-        condition: service_healthy
+      db: { condition: service_healthy }
+      broker: { condition: service_healthy }
+      cache: { condition: service_started }
+
+  worker:
+    build: .
+    restart: unless-stopped
+    command: python -m booking.workers.worker
+    environment:
+      DATABASE_URL: postgresql://booking:booking@db:5432/booking
+      RABBITMQ_URL: amqp://guest:guest@broker:5672/
+      VALKEY_URL: redis://cache:6379/0
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Для наблюдаемости (Модуль 14)
+      OTLP_ENDPOINT: http://jaeger:4317
+      METRICS_PORT: 9100
+      SERVICE_NAME: booking-worker
+    depends_on:
+      broker: { condition: service_healthy }
+      cache: { condition: service_started }
 
   db:
     image: postgres:17-alpine
@@ -24,8 +48,6 @@ services:
       POSTGRES_PASSWORD: booking
       POSTGRES_DB: booking
     ports:
-      # Пробрасываем порт 5432 из Docker наружу на порт 5433 вашего Windows.
-      # Это нужно, чтобы Alembic и тесты с вашего компьютера могли подключаться.
       - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -42,6 +64,49 @@ services:
     ports: [ "3001:80" ]
     depends_on:
       api: { condition: service_started }
+  broker:
+    image: rabbitmq:3.13-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  cache:
+    image: valkey/valkey:8-alpine
+    ports:
+      - "6379:6379"
+
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+
+  # Профиль observability (Модуль 14)
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+    profiles: ["observability"]
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    profiles: ["observability"]
+
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    ports:
+      - "16686:16686"
+      - "4317:4317"
+    profiles: ["observability"]
 
 volumes:
   pgdata:
